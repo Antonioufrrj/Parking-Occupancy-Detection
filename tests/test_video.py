@@ -1,10 +1,12 @@
 import unittest
 from unittest.mock import patch
 
+import cv2
 import numpy as np
 
 from parking_monitor.geometry import ParkingSpot, VehicleDetection, parse_spots
 from parking_monitor.video import (
+    FrameStabilizer,
     _next_realtime_frame_index,
     draw_overlay,
     process_video,
@@ -51,6 +53,25 @@ class FakeModel:
 
 
 class VideoProcessingTests(unittest.TestCase):
+    def test_stabilizer_aligns_a_shifted_frame_to_its_reference(self) -> None:
+        rng = np.random.default_rng(42)
+        reference = rng.integers(0, 256, (240, 320, 3), dtype=np.uint8)
+        movement = np.float32([[1, 0, 7], [0, 1, -5]])
+        shifted = cv2.warpAffine(
+            reference,
+            movement,
+            (320, 240),
+            borderMode=cv2.BORDER_REFLECT,
+        )
+
+        stabilized = FrameStabilizer(reference).stabilize(shifted)
+
+        error = np.abs(
+            stabilized[30:-30, 30:-30].astype(np.int16)
+            - reference[30:-30, 30:-30].astype(np.int16)
+        ).mean()
+        self.assertLess(error, 10)
+
     def test_overlay_fills_occupied_red_and_free_green_transparently(self) -> None:
         frame = np.zeros((100, 200, 3), dtype=np.uint8)
         spots = [

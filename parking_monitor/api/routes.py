@@ -211,7 +211,7 @@ def start_job():
     upload_path: Path | None = None
     try:
         video_path = _manager().video_path(video_id)
-        _, fps = read_preview(video_path)
+        reference_frame, fps = read_preview(video_path)
         spots = _layouts().load()
         if not spots:
             raise ValueError("Configure e salve pelo menos uma vaga antes de iniciar.")
@@ -228,6 +228,7 @@ def start_job():
             class_ids=class_ids,
             fps=fps,
             show_vehicle_detections=show_vehicle_detections,
+            reference_frame=reference_frame,
         )
     finally:
         if upload_path is not None:

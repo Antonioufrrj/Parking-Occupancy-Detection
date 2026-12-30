@@ -50,6 +50,16 @@ Abra `http://127.0.0.1:5058` no navegador. O backend expõe a API em `/api/` e s
 6. Na aba **Monitoramento**, ajuste os IDs das classes, o limiar de confiança para marcar vagas ocupadas, a confiança mínima das caixas e o intervalo de amostragem. Desmarque **Mostrar caixas de detecção dos veículos** para ocultar as caixas sem interromper a análise da ocupação. Por padrão, o app usa confiança `0.50`, `imgsz=640` e processa um frame por vez, como no notebook. O vídeo é processado em segundo plano; se a inferência atrasar, frames intermediários são pulados para manter o monitoramento próximo do tempo real.
 7. Caixas abaixo da confiança mínima ficam ocultas no vídeo. Vagas ocupadas recebem preenchimento vermelho translúcido e vagas livres, verde translúcido. Os rótulos de vagas e de confiança dos carros são pequenos e ficam dentro das caixas quando há espaço. Caixas que cobrem pelo menos 70% da área da menor caixa são tratadas como duplicadas, mantendo-se a detecção de maior confiança. Separadamente, uma detecção só marca uma vaga como ocupada quando alcança o limiar de ocupação (padrão 0,10). Se não houver detecções consecutivas, confira os pesos e os limiares. Use **Encerrar** para interromper.
 
+Durante o monitoramento, cada frame é alinhado digitalmente à imagem de prévia usada para marcar as vagas (por padrão, aos 5 segundos do vídeo). Isso compensa pequenos deslocamentos e rotações da câmera para manter as marcações sobre as vagas; movimentos grandes ou mudanças de enquadramento ainda podem exigir remarcar as vagas.
+
+Para criar uma cópia estabilizada do vídeo sem iniciar o monitoramento, execute na pasta do projeto:
+
+```powershell
+& .\.venv\Scripts\python.exe fixar_video.py .\12125602_3840_2160_30fps.mp4
+```
+
+O script cria `12125602_3840_2160_30fps_estabilizado.mp4`, alinhando os frames ao enquadramento de 5 segundos. Para escolher outro arquivo de saída ou referência, use `-o .\saida.mp4` ou `--reference-seconds 10`. O arquivo original não é alterado. O vídeo de saída não inclui áudio.
+
 As marcações são convertidas para coordenadas normalizadas da imagem: `(0, 0)` é o canto superior esquerdo e `(1, 1)` o inferior direito. O formato salvo é:
 
 ```json

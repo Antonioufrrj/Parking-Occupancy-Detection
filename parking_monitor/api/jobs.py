@@ -121,6 +121,7 @@ class JobManager:
         class_ids: list[int],
         fps: float,
         show_vehicle_detections: bool = True,
+        reference_frame: np.ndarray | None = None,
     ) -> str:
         if frame_step < 1:
             raise ValueError("O intervalo de frames deve ser pelo menos 1.")
@@ -175,6 +176,7 @@ class JobManager:
                     class_ids,
                     fps,
                     show_vehicle_detections,
+                    reference_frame,
                 ),
                 daemon=True,
                 name=f"parking-video-{job_id[:8]}",
@@ -195,6 +197,7 @@ class JobManager:
         class_ids: list[int],
         fps: float,
         show_vehicle_detections: bool,
+        reference_frame: np.ndarray | None,
     ) -> None:
         updates = None
         try:
@@ -209,6 +212,7 @@ class JobManager:
                 confidence_threshold=confidence_threshold,
                 box_confidence_threshold=box_confidence_threshold,
                 class_ids=class_ids,
+                reference_frame=reference_frame,
             )
             frame_interval = frame_step / fps if fps > 0 else 0
             for update in updates:

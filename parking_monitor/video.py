@@ -45,6 +45,95 @@ def read_preview(path: str | Path, at_seconds: float = 5) -> tuple[np.ndarray, f
         capture.release()
 
 
+class FrameStabilizer:
+    def __init__(self, reference_frame: np.ndarray, max_edge: int = 960) -> None:
+        self.height, self.width = reference_frame.shape[:2]
+        self.max_edge = max_edge
+        self.orb = cv2.ORB_create(nfeatures=1500)
+        reference_gray = self._prepare_gray(reference_frame)
+        self.reference_keypoints, self.reference_descriptors = (
+            self.orb.detectAndCompute(reference_gray, None)
+        )
+        self.previous_transform = np.eye(2, 3, dtype=np.float32)
+        self.matcher = cv2.BFMatcher(cv2.NORM_HAMMING)
+
+    def _prepare_gray(self, frame: np.ndarray) -> np.ndarray:
+        height, width = frame.shape[:2]
+        scale = min(self.max_edge / max(width, height), 1.0)
+        if scale < 1:
+            frame = cv2.resize(
+                frame,
+                (round(width * scale), round(height * scale)),
+                interpolation=cv2.INTER_AREA,
+            )
+        return cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+
+    def stabilize(self, frame: np.ndarray) -> np.ndarray:
+        if frame.shape[:2] != (self.height, self.width):
+            raise ValueError("A resolução do vídeo mudou durante a estabilização.")
+
+        gray = self._prepare_gray(frame)
+        keypoints, descriptors = self.orb.detectAndCompute(gray, None)
+        if (
+            descriptors is not None
+            and self.reference_descriptors is not None
+            and len(self.reference_descriptors) >= 2
+        ):
+            matches = self.matcher.knnMatch(
+                descriptors,
+                self.reference_descriptors,
+                k=2,
+            )
+            good_matches = [
+                first
+                for pair in matches
+                if len(pair) == 2
+                for first, second in [pair]
+                if first.distance < 0.75 * second.distance
+            ]
+            if len(good_matches) >= 8:
+                source_points = np.float32(
+                    [keypoints[match.queryIdx].pt for match in good_matches]
+                )
+                reference_points = np.float32(
+                    [
+                        self.reference_keypoints[match.trainIdx].pt
+                        for match in good_matches
+                    ]
+                )
+                transform, inliers = cv2.estimateAffinePartial2D(
+                    source_points,
+                    reference_points,
+                    method=cv2.RANSAC,
+                    ransacReprojThreshold=3.0,
+                )
+                if transform is not None and inliers is not None:
+                    inlier_count = int(inliers.sum())
+                    scale = float(np.hypot(transform[0, 0], transform[1, 0]))
+                    reduced_height, reduced_width = gray.shape
+                    plausible_transform = (
+                        inlier_count >= 8
+                        and inlier_count / len(good_matches) >= 0.4
+                        and 0.8 <= scale <= 1.2
+                        and abs(transform[0, 2]) <= reduced_width * 0.2
+                        and abs(transform[1, 2]) <= reduced_height * 0.2
+                    )
+                    if plausible_transform:
+                        self.previous_transform = transform.astype(np.float32)
+
+        reduced_height, reduced_width = gray.shape
+        transform = self.previous_transform.copy()
+        transform[0, 2] *= self.width / reduced_width
+        transform[1, 2] *= self.height / reduced_height
+        return cv2.warpAffine(
+            frame,
+            transform,
+            (self.width, self.height),
+            flags=cv2.INTER_LINEAR,
+            borderMode=cv2.BORDER_REFLECT,
+        )
+
+
 def _next_realtime_frame_index(
     frame_index: int,
     frame_step: int,
@@ -167,6 +256,7 @@ def process_video(
     box_confidence_threshold: float = 0.5,
     class_ids: list[int] | None = None,
     max_frame_edge: int = 1280,
+    reference_frame: np.ndarray | None = None,
 ) -> Iterator[VideoUpdate]:
     if frame_step < 1:
         raise ValueError("O intervalo de frames deve ser pelo menos 1.")
@@ -177,6 +267,7 @@ def process_video(
         raise ValueError(f"Não foi possível abrir o vídeo: {path}")
 
     fps = capture.get(cv2.CAP_PROP_FPS) or 0
+    stabilizer = FrameStabilizer(reference_frame) if reference_frame is not None else None
     frame_index = -1
     started_at: float | None = None
     try:
@@ -205,9 +296,14 @@ def process_video(
                 break
             frame_index = next_frame_index
 
-            height, width = original_frame.shape[:2]
+            frame = (
+                stabilizer.stabilize(original_frame)
+                if stabilizer is not None
+                else original_frame
+            )
+            height, width = frame.shape[:2]
             result = model.predict(
-                original_frame,
+                frame,
                 imgsz=640,
                 conf=box_confidence_threshold,
                 classes=class_ids,
@@ -225,7 +321,7 @@ def process_video(
             scale = min(max_frame_edge / max(width, height), 1.0)
             if scale < 1:
                 frame = cv2.resize(
-                    original_frame,
+                    frame,
                     (round(width * scale), round(height * scale)),
                     interpolation=cv2.INTER_AREA,
                 )
