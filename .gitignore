@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+
+# Local videos, model weights, training runs, and rendered outputs
+/12125602_3840_2160_30fps.mp4
+/models/
+*.pt
+*.cache
+
+# Jupyter and Python tool caches
+.ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

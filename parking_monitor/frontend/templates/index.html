@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Monitoramento de estacionamento</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">VISÃO COMPUTACIONAL · YOLO</p>
+        <h1>Monitoramento de estacionamento</h1>
+        <p class="subtitle">Configure as vagas e acompanhe a ocupação do estacionamento.</p>
+      </div>
+      <span class="local-badge">Processamento local</span>
+    </header>
+
+    <main>
+      <nav class="tab-nav" role="tablist" aria-label="Etapas do monitoramento">
+        <button
+          id="configuration-tab"
+          class="tab-button"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="configuration-panel"
+          tabindex="0"
+        >1. Vídeo, modelo e mapa</button>
+        <button
+          id="monitoring-tab"
+          class="tab-button"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="monitoring-panel"
+          tabindex="-1"
+        >2. Monitoramento</button>
+      </nav>
+
+      <section
+        id="configuration-panel"
+        class="tab-panel"
+        role="tabpanel"
+        aria-labelledby="configuration-tab"
+      >
+        <section class="card source-card">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">CONFIGURAÇÃO</p>
+              <h2>Vídeo e modelo</h2>
+            </div>
+          </div>
+          <div class="controls-grid">
+            <label>
+              Origem do vídeo
+              <select id="video-source">
+                <option value="sample">Vídeo de exemplo</option>
+                <option value="upload">Enviar arquivo</option>
+              </select>
+            </label>
+            <label id="video-file-control" class="hidden">
+              Arquivo de vídeo
+              <input id="video-file" type="file" accept=".mp4,.mov,.avi,.mkv,video/*" />
+            </label>
+            <button id="load-video" class="button secondary" type="button">Carregar prévia</button>
+            <label>
+              Caminho dos pesos YOLO
+              <input id="weights-path" type="text" value="yolo11n.pt" />
+            </label>
+            <label>
+              Pesos personalizados (.pt, opcional)
+              <input id="weights-file" type="file" accept=".pt" />
+            </label>
+            <button id="check-model" class="button secondary" type="button">Verificar modelo</button>
+          </div>
+          <p id="video-info" class="muted" aria-live="polite">Carregue um vídeo para visualizar o mapa.</p>
+          <p id="model-status" class="muted" aria-live="polite">O modelo será carregado ao verificar ou iniciar.</p>
+        </section>
+
+        <section class="card editor-card">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">MAPA DE VAGAS</p>
+              <h2>Desenhe e identifique as vagas</h2>
+            </div>
+            <div class="toolbar">
+              <button id="copy-spot" class="button secondary" type="button" disabled title="Copiar vaga selecionada (Ctrl+C)">Copiar vaga</button>
+              <button id="paste-spot" class="button secondary" type="button" disabled title="Colar vaga copiada (Ctrl+V)">Colar vaga</button>
+              <button id="undo-spots" class="button secondary" type="button">Desfazer</button>
+              <button id="clear-spots" class="button secondary" type="button">Limpar</button>
+            </div>
+          </div>
+          <p class="help-text">Arraste para criar uma vaga. Arraste uma vaga para mover; use o canto inferior direito para redimensionar. Selecione uma vaga para copiar e colar pelos botões ou com Ctrl+C/Ctrl+V. Delete remove a selecionada.</p>
+          <div class="canvas-wrap">
+            <canvas id="parking-canvas" tabindex="0" aria-label="Editor visual do mapa de vagas"></canvas>
+            <div id="canvas-placeholder">Carregue um vídeo para configurar as vagas.</div>
+          </div>
+          <div class="section-heading spot-heading">
+            <h3>Identificadores</h3>
+            <span id="spot-count" class="muted">0 vagas</span>
+          </div>
+          <div id="spot-list" class="spot-list"></div>
+          <div class="toolbar bottom-toolbar">
+            <button id="save-layout" class="button primary" type="button">Salvar mapa</button>
+            <button id="download-layout" class="button secondary" type="button">Baixar JSON</button>
+            <label class="button secondary file-button">
+              Importar JSON
+              <input id="layout-file" type="file" accept=".json,application/json" />
+            </label>
+          </div>
+        </section>
+      </section>
+
+      <section
+        id="monitoring-panel"
+        class="tab-panel hidden"
+        role="tabpanel"
+        aria-labelledby="monitoring-tab"
+        aria-hidden="true"
+      >
+        <section class="card monitoring-card">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">MONITORAMENTO AO VIVO</p>
+              <h2>Análise da ocupação</h2>
+            </div>
+            <details class="monitor-settings-panel">
+              <summary>Parâmetros do modelo</summary>
+              <div class="monitor-settings">
+                <label>
+                  Confiança para marcar ocupada
+                  <input id="confidence" type="number" min="0.05" max="0.90" step="0.05" value="0.10" />
+                </label>
+                <label>
+                  Confiança mínima das caixas
+                  <input id="box-confidence" type="number" min="0.05" max="0.95" step="0.05" value="0.50" />
+                </label>
+                <label>
+                  Processar 1 a cada N frames
+                  <input id="frame-step" type="number" min="1" max="30" step="1" value="1" />
+                </label>
+                <label>
+                  IDs das classes
+                  <input id="class-ids" type="text" value="2,3,5,7" />
+                </label>
+                <label class="checkbox-control">
+                  <input id="show-vehicle-detections" type="checkbox" checked />
+                  Mostrar caixas de detecção dos veículos
+                </label>
+                <p class="help-text box-confidence-help">Caixas abaixo desse valor ficam ocultas no vídeo. A confiança para marcar uma vaga como ocupada é ajustada separadamente.</p>
+              </div>
+            </details>
+          </div>
+          <div class="toolbar monitor-actions">
+            <button id="start-job" class="button primary" type="button" disabled>Iniciar monitoramento</button>
+            <button id="stop-job" class="button danger" type="button" disabled>Encerrar</button>
+          </div>
+          <p id="job-status" class="status-text" aria-live="polite">Configure as vagas e carregue um vídeo na primeira aba.</p>
+          <div class="monitor-screen">
+            <img id="monitor-preview" class="monitor-video hidden" alt="Pré-visualização do vídeo selecionado" />
+            <img id="processed-frame" class="monitor-video hidden" alt="Último frame processado com detecções e vagas" />
+            <div id="monitor-placeholder">Carregue um vídeo na primeira aba para iniciar o monitoramento.</div>
+          </div>
+          <p id="frame-info" class="muted frame-info">Aguardando processamento.</p>
+          <section class="dashboard" aria-label="Dashboard de ocupação">
+            <div class="dashboard-heading">
+              <h3>Dashboard de ocupação</h3>
+              <span class="muted">Atualizado durante o processamento</span>
+            </div>
+            <div class="metrics-grid">
+              <div class="metric"><span>Vagas</span><strong id="metric-total">0</strong></div>
+              <div class="metric"><span>Ocupadas</span><strong id="metric-occupied">0</strong></div>
+              <div class="metric"><span>Livres</span><strong id="metric-free">0</strong></div>
+              <div class="metric"><span>Indeterminadas</span><strong id="metric-unknown">0</strong></div>
+              <div class="metric"><span>Ocupação</span><strong id="metric-rate">Indisponível</strong></div>
+            </div>
+          </section>
+        </section>
+      </section>
+
+      <div id="notification" class="notification hidden" role="status" aria-live="polite"></div>
+    </main>
+    <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+  </body>
+</html>
